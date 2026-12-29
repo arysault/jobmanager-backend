@@ -103,6 +103,21 @@
         ],
         "title": "HealthRead",
         "type": "object"
+      },
+      "LivenessRead": {
+        "description": "Liveness probe body: the process is up, no dependencies checked.",
+        "properties": {
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "LivenessRead",
+        "type": "object"
       }
     }
   },
@@ -112,9 +127,42 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/api/v1/health": {
+    "/health/live": {
       "get": {
-        "operationId": "get_health_api_v1_health_get",
+        "description": "Liveness: the process is up. No dependencies, no I/O.",
+        "operationId": "get_liveness_health_live_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivenessRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Liveness",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "description": "Readiness: the database is reachable, so the instance can serve traffic.",
+        "operationId": "get_readiness_health_ready_get",
         "responses": {
           "200": {
             "content": {
@@ -147,7 +195,7 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Get Health",
+        "summary": "Get Readiness",
         "tags": [
           "health"
         ]

@@ -26,7 +26,9 @@ def test_writes_deterministic_file(script: ModuleType, tmp_path: Path) -> None:
     assert out.read_bytes() == first
     assert first.endswith(b"\n")
     assert b"\r\n" not in first
-    assert "/api/v1/health" in json.loads(first)["paths"]
+    paths = json.loads(first)["paths"]
+    assert {"/health/live", "/health/ready"} <= set(paths)
+    assert "/api/v1/health" not in paths
 
 
 def test_check_passes_when_fresh(script: ModuleType, tmp_path: Path) -> None:

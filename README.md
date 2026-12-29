@@ -6,7 +6,7 @@
 
 Backend of Jobs Manager, a job application tracker with AI assisted resume x job matching. The web client is the separate `jobmanager-frontend` repository. It consumes this API only through the OpenAPI contract in [`openapi.json`](openapi.json).
 
-**Status: bootstrap.** The application factory, configuration, async database access, migrations, LLM provider abstraction, health endpoint, Docker setup and CI are in place. The domain features are planned but not implemented yet: Applications (tracking with status), Resume (raw text, single user) and MatchResult (deterministic score plus LLM analysis). The only endpoint today is `GET /api/v1/health`.
+**Status: bootstrap.** The application factory, configuration, async database access, migrations, LLM provider abstraction, health probes, Docker setup and CI are in place, along with the core data model: tables and repositories for users, applications, status history and resumes (see [ADR 0001](docs/adr/0001-core-data-model.md)). The services and endpoints for Applications (tracking with status) and Resume (raw text, single user), and all of MatchResult (deterministic score plus LLM analysis), are planned but not implemented yet. The only endpoints today are the health probes `GET /health/live` and `GET /health/ready`.
 
 ## Stack
 
@@ -22,7 +22,7 @@ Backend of Jobs Manager, a job application tracker with AI assisted resume x job
 
 Layering: `api -> services -> repositories -> models`.
 
-- **Routers** (`app/api/v1`) validate input, call a service and return a response schema. They never touch the database.
+- **Routers** (`app/api/health.py`, `app/api/v1/`) validate input, call a service and return a response schema. They never touch the database.
 - **Services** (`app/services`) hold business rules and raise domain exceptions. They never build HTTP responses.
 - **Repositories** (`app/repositories`) contain queries only.
 - **Domain exceptions** (`app/core/exceptions.py`) are mapped to HTTP status codes in one place, `register_exception_handlers`, which also maps FastAPI, Starlette and unhandled errors.
@@ -75,17 +75,20 @@ This differs from FastAPI's default `{"detail": ...}` shape. See [CHANGELOG.md](
 ├── app/
 │   ├── __init__.py          # __version__
 │   ├── main.py              # app factory, lifespan, CORS, routers, exception handlers
-│   ├── api/v1/              # router.py, deps.py, health.py
-│   ├── core/                # config.py (Settings), exceptions.py, logging.py
+│   ├── api/health.py        # root health probes (/health/live, /health/ready)
+│   ├── api/deps.py          # shared dependencies (session, health service)
+│   ├── api/v1/              # router.py, deps.py
+│   ├── core/                # config.py (Settings), exceptions.py, hashing.py, logging.py
 │   ├── db/                  # base.py (declarative base), session.py (engine, sessions)
 │   ├── ai/                  # provider.py (LLMProvider, FakeProvider, AnthropicProvider),
 │   │                        # embeddings.py and prompts/ (placeholders)
-│   ├── models/              # ORM models (none yet)
-│   ├── repositories/        # health.py
+│   ├── models/              # User, Application, ApplicationStatusHistory, Resume
+│   ├── repositories/        # one per model, health.py, base.py, errors.py
 │   ├── schemas/             # health.py
 │   └── services/            # health.py; matching/ (placeholder)
-├── alembic/                 # env.py, versions/0001_enable_pgvector.py
-├── scripts/                 # export_openapi.py
+├── alembic/                 # env.py, versions/ (0001 pgvector, 0002 core tables)
+├── docs/adr/                # architecture decision records
+├── scripts/                 # export_openapi.py, seed.py
 ├── tests/                   # conftest.py, unit/, integration/
 ├── openapi.json             # exported API contract (committed)
 ├── alembic.ini
@@ -97,7 +100,7 @@ This differs from FastAPI's default `{"detail": ...}` shape. See [CHANGELOG.md](
 └── LICENSE
 ```
 
-Planned and not in the repository yet: `docs/` (design notes such as `ai-matching.md`), `infra/terraform/`, `tests/evals/`, `scripts/seed.py`, and `.env.example`.
+Planned and not in the repository yet: `docs/ai-matching.md` (design notes), `infra/terraform/` and `tests/evals/`.
 
 ## AI matching
 
@@ -187,14 +190,24 @@ uv run uvicorn app.main:app --reload
 The local database URL default matches the Compose database. Check the API:
 
 ```bash
-curl http://localhost:8000/api/v1/health
+curl http://localhost:8000/health/ready
 ```
 
 ```json
 {"status": "ok", "database": "ok", "version": "0.1.0"}
 ```
 
-If the database is unreachable, the endpoint returns `503` with the error body shown above.
+```bash
+curl http://localhost:8000/health/live
+```
+
+```json
+{"status": "ok"}
+```
+
+Liveness (`/health/live`) never touches the database, while readiness (`/health/ready`) checks it; see [ADR 0002](docs/adr/0002-health-probes.md).
+
+If the database is unreachable, `/health/ready` returns `503` with the error body shown above; `/health/live` still returns `200`.
 
 ## Commands
 
@@ -207,6 +220,7 @@ uv run pytest --cov=app --cov-report=term-missing
 uv run ruff check . && uv run ruff format --check .
 uv run mypy app scripts
 uv run alembic upgrade head                     # apply migrations
+uv run python scripts/seed.py                   # create the demo user (idempotent)
 uv run alembic revision --autogenerate -m "<message>"
 uv run python scripts/export_openapi.py         # regenerate openapi.json
 uv run python scripts/export_openapi.py --check # exit 1 if openapi.json is stale
@@ -243,7 +257,7 @@ The `docker` job builds the image without pushing it.
 
 Planned target: Google Cloud Run, Cloud SQL for PostgreSQL and Secret Manager, provisioned with Terraform in `infra/terraform/` (not yet in the repository).
 
-The `Dockerfile` is a multi-stage build on `python:3.12-slim`. It installs locked dependencies with uv, runs as a non-root user, and defaults to `ENVIRONMENT=production`, so the production rules above apply. The container listens on `$PORT` (default 8000), trusts proxy headers for Cloud Run, and has a health check on `/api/v1/health`.
+The `Dockerfile` is a multi-stage build on `python:3.12-slim`. It installs locked dependencies with uv, runs as a non-root user, and defaults to `ENVIRONMENT=production`, so the production rules above apply. The container listens on `$PORT` (default 8000), does not trust proxy headers (deliberately, see the comment in the `Dockerfile`), and has a health check on `/health/live`.
 
 The container does not run migrations. Run `alembic upgrade head` as a separate job before starting or updating the service.
 

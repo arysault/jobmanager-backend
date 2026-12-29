@@ -60,7 +60,7 @@ def cors_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
 
 def _preflight(c: TestClient, origin: str) -> Any:
     return c.options(
-        "/api/v1/health",
+        "/health/ready",
         headers={
             "Origin": origin,
             "Access-Control-Request-Method": "POST",
@@ -79,6 +79,16 @@ def test_cors_preflight_allows_configured_origin(cors_client: TestClient) -> Non
     assert "content-type" in r.headers["access-control-allow-headers"].lower()
 
 
+def test_cors_preflight_on_liveness_probe(cors_client: TestClient) -> None:
+    r = cors_client.options(
+        "/health/live",
+        headers={"Origin": "https://app.example.com", "Access-Control-Request-Method": "GET"},
+    )
+    assert r.status_code == 200
+    assert r.headers["access-control-allow-origin"] == "https://app.example.com"
+    assert "GET" in r.headers["access-control-allow-methods"]
+
+
 def test_cors_preflight_rejects_other_origin(cors_client: TestClient) -> None:
     r = _preflight(cors_client, "https://evil.example.com")
     assert r.status_code == 400
@@ -86,7 +96,7 @@ def test_cors_preflight_rejects_other_origin(cors_client: TestClient) -> None:
 
 
 async def test_cors_other_origin_not_reflected(client: AsyncClient) -> None:
-    r = await client.get("/api/v1/health", headers={"Origin": "https://evil.example.com"})
+    r = await client.get("/health/ready", headers={"Origin": "https://evil.example.com"})
     assert "access-control-allow-origin" not in r.headers
 
 
@@ -100,14 +110,10 @@ async def test_unknown_route_returns_error_shape_404(client: AsyncClient) -> Non
 
 
 async def test_wrong_method_returns_405(client: AsyncClient) -> None:
-    r = await client.post("/api/v1/health")
+    r = await client.post("/health/ready")
     assert r.status_code == 405
     assert r.json() == {"error": {"code": "method_not_allowed", "message": "Method Not Allowed"}}
     assert "GET" in r.headers["allow"]
-
-
-async def test_health_not_exposed_outside_api_prefix(client: AsyncClient) -> None:
-    assert (await client.get("/health")).status_code == 404
 
 
 async def test_validation_error_shape_without_input_values(app: FastAPI) -> None:
@@ -214,12 +220,26 @@ async def test_domain_error_unicode_message() -> None:
 
 def test_openapi_documents_health_200_and_503(app: FastAPI) -> None:
     spec = app.openapi()
-    op = spec["paths"]["/api/v1/health"]["get"]
+    assert "/api/v1/health" not in spec["paths"]
+    op = spec["paths"]["/health/ready"]["get"]
     assert "422" not in op["responses"]
     assert set(op["responses"]) >= {"200", "500", "503"}
     ref503 = op["responses"]["503"]["content"]["application/json"]["schema"]["$ref"]
     assert ref503.endswith("/ErrorResponse")
     assert "ErrorResponse" in spec["components"]["schemas"]
+
+
+def test_openapi_documents_liveness(app: FastAPI) -> None:
+    spec = app.openapi()
+    op = spec["paths"]["/health/live"]["get"]
+    assert op["operationId"] == "get_liveness_health_live_get"
+    assert "parameters" not in op
+    assert set(op["responses"]) == {"200", "500"}
+    ref200 = op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+    assert ref200.endswith("/LivenessRead")
+    assert spec["paths"]["/health/ready"]["get"]["operationId"] == (
+        "get_readiness_health_ready_get"
+    )
 
 
 def test_openapi_title_and_version_are_constant(app: FastAPI) -> None:
