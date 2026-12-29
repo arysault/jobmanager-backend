@@ -22,6 +22,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Health probes at the root, outside `/api/v1` (see [ADR 0002](docs/adr/0002-health-probes.md)):
   - `GET /health/live`: liveness. It has no dependencies and never touches the database. It returns `200` with `{"status": "ok"}`.
   - `GET /health/ready`: readiness. It checks the database and returns `status`, `database` and `version`. It returns `503` with the uniform error body when the database is unavailable.
+- Core data model (see [ADR 0001](docs/adr/0001-core-data-model.md)). No endpoint uses it yet:
+  - Models and the reversible migration `0002` for `users`, `applications`, `application_status_history` and `resumes`.
+  - Repositories for each table, which translate database errors into domain exceptions.
+  - `scripts/seed.py`, which creates the demo user. It is idempotent and refuses to run in production unless `--allow-production` is passed.
 
 ### Changed
 

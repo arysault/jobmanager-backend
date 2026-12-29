@@ -78,8 +78,12 @@ jobs:
           uv run alembic downgrade base
           uv run alembic upgrade head
 
-      - name: Tests
-        run: uv run pytest -q --cov=app --cov-report=term-missing
+      # REQUIRE_DB=1 (job env) makes integration tests fail instead of skip
+      # when the database is unreachable. -ra lists any skips in the summary.
+      - name: Tests (unit + integration, coverage gate)
+        env:
+          REQUIRE_DB: "1"
+        run: uv run pytest -q -ra --cov=app --cov-report=term-missing --cov-fail-under=80
 
       - name: Dependency audit (non blocking)
         continue-on-error: true

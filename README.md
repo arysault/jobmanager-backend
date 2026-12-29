@@ -6,7 +6,7 @@
 
 Backend of Jobs Manager, a job application tracker with AI assisted resume x job matching. The web client is the separate `jobmanager-frontend` repository. It consumes this API only through the OpenAPI contract in [`openapi.json`](openapi.json).
 
-**Status: bootstrap.** The application factory, configuration, async database access, migrations, LLM provider abstraction, health endpoint, Docker setup and CI are in place. The domain features are planned but not implemented yet: Applications (tracking with status), Resume (raw text, single user) and MatchResult (deterministic score plus LLM analysis). The only endpoints today are the health probes `GET /health/live` and `GET /health/ready`.
+**Status: bootstrap.** The application factory, configuration, async database access, migrations, LLM provider abstraction, health probes, Docker setup and CI are in place, along with the core data model: tables and repositories for users, applications, status history and resumes (see [ADR 0001](docs/adr/0001-core-data-model.md)). The services and endpoints for Applications (tracking with status) and Resume (raw text, single user), and all of MatchResult (deterministic score plus LLM analysis), are planned but not implemented yet. The only endpoints today are the health probes `GET /health/live` and `GET /health/ready`.
 
 ## Stack
 
@@ -76,17 +76,19 @@ This differs from FastAPI's default `{"detail": ...}` shape. See [CHANGELOG.md](
 │   ├── __init__.py          # __version__
 │   ├── main.py              # app factory, lifespan, CORS, routers, exception handlers
 │   ├── api/health.py        # root health probes (/health/live, /health/ready)
+│   ├── api/deps.py          # shared dependencies (session, health service)
 │   ├── api/v1/              # router.py, deps.py
-│   ├── core/                # config.py (Settings), exceptions.py, logging.py
+│   ├── core/                # config.py (Settings), exceptions.py, hashing.py, logging.py
 │   ├── db/                  # base.py (declarative base), session.py (engine, sessions)
 │   ├── ai/                  # provider.py (LLMProvider, FakeProvider, AnthropicProvider),
 │   │                        # embeddings.py and prompts/ (placeholders)
-│   ├── models/              # ORM models (none yet)
-│   ├── repositories/        # health.py
+│   ├── models/              # User, Application, ApplicationStatusHistory, Resume
+│   ├── repositories/        # one per model, health.py, base.py, errors.py
 │   ├── schemas/             # health.py
 │   └── services/            # health.py; matching/ (placeholder)
-├── alembic/                 # env.py, versions/0001_enable_pgvector.py
-├── scripts/                 # export_openapi.py
+├── alembic/                 # env.py, versions/ (0001 pgvector, 0002 core tables)
+├── docs/adr/                # architecture decision records
+├── scripts/                 # export_openapi.py, seed.py
 ├── tests/                   # conftest.py, unit/, integration/
 ├── openapi.json             # exported API contract (committed)
 ├── alembic.ini
@@ -98,7 +100,7 @@ This differs from FastAPI's default `{"detail": ...}` shape. See [CHANGELOG.md](
 └── LICENSE
 ```
 
-Planned and not in the repository yet: `docs/` (design notes such as `ai-matching.md`), `infra/terraform/`, `tests/evals/`, `scripts/seed.py`, and `.env.example`.
+Planned and not in the repository yet: `docs/ai-matching.md` (design notes), `infra/terraform/` and `tests/evals/`.
 
 ## AI matching
 
@@ -218,6 +220,7 @@ uv run pytest --cov=app --cov-report=term-missing
 uv run ruff check . && uv run ruff format --check .
 uv run mypy app scripts
 uv run alembic upgrade head                     # apply migrations
+uv run python scripts/seed.py                   # create the demo user (idempotent)
 uv run alembic revision --autogenerate -m "<message>"
 uv run python scripts/export_openapi.py         # regenerate openapi.json
 uv run python scripts/export_openapi.py --check # exit 1 if openapi.json is stale
