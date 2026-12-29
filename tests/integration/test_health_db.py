@@ -12,7 +12,7 @@ REQUIRE_DB = bool(os.environ.get("REQUIRE_DB"))
 
 def test_health_against_real_database() -> None:
     with TestClient(create_app()) as client:
-        response = client.get("/api/v1/health")
+        response = client.get("/health/ready")
     if response.status_code == 503 and not REQUIRE_DB:
         pytest.skip("database unreachable (set REQUIRE_DB=1 to make this fail)")
     assert response.status_code == 200

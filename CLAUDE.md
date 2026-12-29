@@ -60,7 +60,7 @@ uv run python scripts/export_openapi.py        # refresh openapi.json
 
 - Layering: api -> services -> repositories -> models. Routers never touch the DB; services never build HTTP responses.
 - Domain exceptions in `core/exceptions.py`, mapped to HTTP in one handler.
-- Endpoints under `/api/v1`, with `response_model`, explicit status codes, pagination (`limit`, `offset`) and filters on lists.
+- Endpoints under `/api/v1`, except the health probes `/health/live` and `/health/ready` at the root, with `response_model`, explicit status codes, pagination (`limit`, `offset`) and filters on lists.
 - Datetimes in UTC, timezone aware. Text fields have max lengths (job description and resume up to 50k chars).
 - Every model change ships with a reviewed, reversible Alembic migration.
 - Every service and endpoint has tests; CI enforces 80%+ coverage on `app/` (aim higher on `services/`).

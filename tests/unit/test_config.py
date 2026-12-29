@@ -99,7 +99,8 @@ def test_blank_api_key_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_local_allows_claude_subscription() -> None:
-    assert make(llm_provider="claude_subscription").llm_provider == "claude_subscription"
+    s = make(environment="local", llm_provider="claude_subscription")
+    assert s.llm_provider == "claude_subscription"
 
 
 @pytest.mark.parametrize(

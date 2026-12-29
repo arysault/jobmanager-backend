@@ -57,6 +57,18 @@ class ServiceUnavailableError(DomainError):
     code = "service_unavailable"
 
 
+class DatabaseUnavailableError(ServiceUnavailableError):
+    """The database cannot be reached (connection, network or timeout failure).
+
+    The message is fixed: driver errors carry hosts, SQL and bound parameters.
+    """
+
+    code = "database_unavailable"
+
+    def __init__(self) -> None:
+        super().__init__("database unavailable")
+
+
 def _response(
     status_code: int, detail: ErrorDetail, headers: dict[str, str] | None = None
 ) -> JSONResponse:
